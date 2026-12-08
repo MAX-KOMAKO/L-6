@@ -1,0 +1,163 @@
+﻿using Assets._Project.Develop.Runtime.Gameplay.EntitiesCore;
+using Assets._Project.Develop.Runtime.Gameplay.Features.AI.States;
+using Assets._Project.Develop.Runtime.Gameplay.Features.InputFeature;
+using Assets._Project.Develop.Runtime.Infrastructure.DI;
+using Assets._Project.Develop.Runtime.Utilities.Conditions;
+using Assets._Project.Develop.Runtime.Utilities.Reactive;
+using Assets._Project.Develop.Runtime.Utilities.Timer;
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Assets._Project.Develop.Runtime.Gameplay.Features.AI
+{
+    public class BrainsFactory
+    {
+        private const float HeroMouseSensitivity = 5f;
+        private const float TeleportInterval = 2f;
+        private const float MinimumTargetTeleportEnergyFraction = 0.4f;
+
+        private const string TeleporterNotInitialized = "Мозг Teleporter можно подключить только после инициализации сущности.";
+
+        private readonly DIContainer _container;
+        private readonly TimerServiceFactory _timerServiceFactory;
+        private readonly AIBrainsContext _brainsContext;
+        private readonly IInputService _inputService;
+        private readonly EntitiesLifeContext _entitiesLifeContext;
+
+        public BrainsFactory(DIContainer container)
+        {
+            _container = container;
+            _timerServiceFactory = _container.Resolve<TimerServiceFactory>();
+            _brainsContext = _container.Resolve<AIBrainsContext>();
+            _inputService = _container.Resolve<IInputService>();
+            _entitiesLifeContext = _container.Resolve<EntitiesLifeContext>();
+        }
+
+        public StateMachineBrain CreateMainHeroBrain(Entity entity, Func<Vector3> getAllowedDirection)
+        {
+            PlayerInputMovementState movementState = new PlayerInputMovementState(entity, getAllowedDirection);
+            AIStateMachine combatState = CreatePlayerCombatStateMachine(entity);
+
+            FuncCondition hasMovement = new FuncCondition(() => getAllowedDirection() != Vector3.zero);
+            FuncCondition hasNoMovement = new FuncCondition(() => hasMovement.Evaluate() == false);
+
+            AIStateMachine stateMachine = new AIStateMachine();
+            stateMachine.AddState(movementState);
+            stateMachine.AddState(combatState);
+            stateMachine.AddTransition(movementState, combatState, hasNoMovement);
+            stateMachine.AddTransition(combatState, movementState, hasMovement);
+
+            StateMachineBrain brain = new StateMachineBrain(stateMachine);
+            _brainsContext.SetFor(entity, brain);
+            return brain;
+        }
+
+        public StateMachineBrain CreateGhostBrain(Entity entity)
+        {
+            AIStateMachine stateMachine = CreateRandomMovementStateMachine(entity);
+            StateMachineBrain brain = new StateMachineBrain(stateMachine);
+
+            _brainsContext.SetFor(entity, brain);
+
+            return brain;
+        }
+
+        public IBrain CreateRandomTeleporterBrain(Entity entity)
+        {
+            ValidateTeleporter(entity);
+
+            RandomTeleportDestinationSelector destinationSelector = new RandomTeleportDestinationSelector(new UnityRandomPointSource());
+            TeleportAttempt attempt = new TeleportAttempt(entity, destinationSelector);
+            AIStateMachine stateMachine = new AIStateMachine();
+            stateMachine.AddState(new TeleportAttemptState(attempt, TeleportInterval));
+
+            return AttachTeleporterBrain(entity, stateMachine);
+        }
+
+        public IBrain CreateSmartTeleporterBrain(Entity entity)
+        {
+            ValidateTeleporter(entity);
+
+            TargetTeleportDestinationSelector destinationSelector = new TargetTeleportDestinationSelector(_entitiesLifeContext, new MinHealthTargetSelector(entity));
+            TeleportAttempt attempt = new TeleportAttempt(entity, destinationSelector);
+            double elapsedTime = 0;
+
+            void AdvanceTime(float deltaTime) => elapsedTime = Math.Min(TeleportInterval, elapsedTime + deltaTime);
+            void OnTeleported(Vector3 position) => elapsedTime = 0;
+            bool CanAttempt() => attempt.CanAttempt(MinimumTargetTeleportEnergyFraction) && elapsedTime >= TeleportInterval;
+
+            TeleportWaitingState waiting = new TeleportWaitingState(AdvanceTime);
+            TargetTeleportAttemptState teleporting = new TargetTeleportAttemptState(AdvanceTime, CanAttempt, attempt);
+            AIStateMachine stateMachine = new AIStateMachine(new List<IDisposable> { entity.TeleportEvent.Subscribe(OnTeleported) });
+
+            stateMachine.AddState(waiting);
+            stateMachine.AddState(teleporting);
+            stateMachine.AddTransition(waiting, teleporting, new CompositeCondition().Add(new FuncCondition(CanAttempt)));
+            stateMachine.AddTransition(teleporting, waiting, new CompositeCondition().Add(new FuncCondition(() => CanAttempt() == false)));
+
+            return AttachTeleporterBrain(entity, stateMachine);
+        }
+
+        private IBrain AttachTeleporterBrain(Entity entity, AIStateMachine stateMachine)
+        {
+            IBrain brain = new TeleportBrain(entity, new StateMachineBrain(stateMachine));
+            _brainsContext.SetFor(entity, brain);
+            return brain;
+        }
+
+        private static void ValidateTeleporter(Entity entity)
+        {
+            if (entity == null)
+                throw new ArgumentNullException(nameof(entity));
+
+            if (entity.IsInit == false)
+                throw new InvalidOperationException(TeleporterNotInitialized);
+        }
+
+        private AIStateMachine CreateRandomMovementStateMachine(Entity entity)
+        {
+            List<IDisposable> disposables = new List<IDisposable>();
+
+            RandomMovementState randomMovementState = new RandomMovementState(entity, 0.5f);
+
+            EmptyState emptyState = new EmptyState();
+
+            TimerService movementTimer = _timerServiceFactory.Create(2f);
+            disposables.Add(movementTimer);
+            disposables.Add(randomMovementState.Entered.Subscribe(movementTimer.Restart));
+
+            TimerService idleTimer = _timerServiceFactory.Create(3f);
+            disposables.Add(idleTimer);
+            disposables.Add(emptyState.Entered.Subscribe(idleTimer.Restart));
+
+            FuncCondition movementTimerEndedCondition = new FuncCondition(() => movementTimer.IsOver);
+            FuncCondition idleTimerEndedCondition = new FuncCondition(() => idleTimer.IsOver);
+
+            AIStateMachine stateMachine = new AIStateMachine(disposables);
+
+            stateMachine.AddState(randomMovementState);
+            stateMachine.AddState(emptyState);
+
+            stateMachine.AddTransition(randomMovementState, emptyState, movementTimerEndedCondition);
+            stateMachine.AddTransition(emptyState, randomMovementState, idleTimerEndedCondition);
+
+            return stateMachine;
+        }
+
+        private AIStateMachine CreatePlayerCombatStateMachine(Entity entity)
+        {
+            PlayerInputRotationState rotationState = new PlayerInputRotationState(entity, _inputService, HeroMouseSensitivity);
+            PlayerAttackState attackState = new PlayerAttackState(entity);
+            ReactiveVariable<bool> inAttackProcess = entity.InAttackProcess;
+
+            AIStateMachine stateMachine = new AIStateMachine();
+            stateMachine.AddState(rotationState);
+            stateMachine.AddState(attackState);
+            stateMachine.AddTransition(rotationState, attackState, new FuncCondition(() => inAttackProcess.Value));
+            stateMachine.AddTransition(attackState, rotationState, new FuncCondition(() => inAttackProcess.Value == false));
+
+            return stateMachine;
+        }
+    }
+}
