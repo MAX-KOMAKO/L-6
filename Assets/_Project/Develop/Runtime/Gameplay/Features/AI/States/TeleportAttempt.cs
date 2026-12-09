@@ -54,7 +54,7 @@ namespace Assets._Project.Develop.Runtime.Gameplay.Features.AI.States
             if (float.IsFinite(radius) == false || radius <= 0)
                 throw new ArgumentOutOfRangeException(nameof(Entity.TeleportRadius), radius, InvalidRadius);
 
-            if (minimumEnergyFraction.HasValue && energy <= maxEnergy * minimumEnergyFraction.Value)
+            if (minimumEnergyFraction.HasValue && energy < maxEnergy * minimumEnergyFraction.Value)
                 return false;
 
             return _canTeleport.Evaluate();

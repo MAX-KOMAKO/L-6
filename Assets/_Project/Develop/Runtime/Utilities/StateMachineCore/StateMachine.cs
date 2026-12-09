@@ -49,8 +49,6 @@ namespace Assets._Project.Develop.Runtime.Utilities.StateMachineCore
             UpdateLogic(deltaTime);
         }
 
-        protected virtual void UpdateLogic(float deltaTime) { }
-
         public void Dispose()
         {
             _isRunning = false;
@@ -73,6 +71,8 @@ namespace Assets._Project.Develop.Runtime.Utilities.StateMachineCore
 
             if (_currentState == null)
                 SwitchState(_states[0]);
+            else
+                _currentState.State.Enter();
 
             _isRunning = true;
         }
@@ -85,6 +85,8 @@ namespace Assets._Project.Develop.Runtime.Utilities.StateMachineCore
 
             _isRunning = false;
         }
+
+        protected virtual void UpdateLogic(float deltaTime) { }
 
         private void SwitchState(StateNode<TState> nextState)
         {

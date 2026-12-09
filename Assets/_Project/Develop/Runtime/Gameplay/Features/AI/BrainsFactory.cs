@@ -84,17 +84,18 @@ namespace Assets._Project.Develop.Runtime.Gameplay.Features.AI
             double elapsedTime = 0;
 
             void AdvanceTime(float deltaTime) => elapsedTime = Math.Min(TeleportInterval, elapsedTime + deltaTime);
-            void OnTeleported(Vector3 position) => elapsedTime = 0;
+            void ResetTime() => elapsedTime = 0;
+            void OnTeleported(Vector3 position) => ResetTime();
             bool CanAttempt() => attempt.CanAttempt(MinimumTargetTeleportEnergyFraction) && elapsedTime >= TeleportInterval;
 
             TeleportWaitingState waiting = new TeleportWaitingState(AdvanceTime);
-            TargetTeleportAttemptState teleporting = new TargetTeleportAttemptState(AdvanceTime, CanAttempt, attempt);
+            TargetTeleportAttemptState teleporting = new TargetTeleportAttemptState(AdvanceTime, ResetTime, CanAttempt, attempt);
             AIStateMachine stateMachine = new AIStateMachine(new List<IDisposable> { entity.TeleportEvent.Subscribe(OnTeleported) });
 
             stateMachine.AddState(waiting);
             stateMachine.AddState(teleporting);
-            stateMachine.AddTransition(waiting, teleporting, new CompositeCondition().Add(new FuncCondition(CanAttempt)));
-            stateMachine.AddTransition(teleporting, waiting, new CompositeCondition().Add(new FuncCondition(() => CanAttempt() == false)));
+            stateMachine.AddTransition(waiting, teleporting, new FuncCondition(CanAttempt));
+            stateMachine.AddTransition(teleporting, waiting, new FuncCondition(() => CanAttempt() == false));
 
             return AttachTeleporterBrain(entity, stateMachine);
         }
