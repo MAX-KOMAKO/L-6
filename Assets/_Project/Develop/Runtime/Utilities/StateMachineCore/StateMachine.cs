@@ -7,13 +7,11 @@ namespace Assets._Project.Develop.Runtime.Utilities.StateMachineCore
 {
     public abstract class StateMachine<TState> : State, IDisposable, IUpdatableState where TState : class, IState
     {
-        private List<StateNode<TState>> _states = new();
+        private readonly List<StateNode<TState>> _states = new();
+        private readonly List<IDisposable> _disposables;
 
         private StateNode<TState> _currentState;
-
         private bool _isRunning;
-
-        private List<IDisposable> _disposables;
 
         protected StateMachine(List<IDisposable> disposables)
         {

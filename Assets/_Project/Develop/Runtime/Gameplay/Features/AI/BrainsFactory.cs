@@ -14,12 +14,16 @@ namespace Assets._Project.Develop.Runtime.Gameplay.Features.AI
     public class BrainsFactory
     {
         private const float HeroMouseSensitivity = 5f;
+
         private const float TeleportInterval = 2f;
         private const float MinimumTargetTeleportEnergyFraction = 0.4f;
 
+        private const float GhostDirectionChangeInterval = 0.5f;
+        private const float GhostMovementDuration = 2f;
+        private const float GhostIdleDuration = 3f;
+
         private const string TeleporterNotInitialized = "Мозг Teleporter можно подключить только после инициализации сущности.";
 
-        private readonly DIContainer _container;
         private readonly TimerServiceFactory _timerServiceFactory;
         private readonly AIBrainsContext _brainsContext;
         private readonly IInputService _inputService;
@@ -27,11 +31,10 @@ namespace Assets._Project.Develop.Runtime.Gameplay.Features.AI
 
         public BrainsFactory(DIContainer container)
         {
-            _container = container;
-            _timerServiceFactory = _container.Resolve<TimerServiceFactory>();
-            _brainsContext = _container.Resolve<AIBrainsContext>();
-            _inputService = _container.Resolve<IInputService>();
-            _entitiesLifeContext = _container.Resolve<EntitiesLifeContext>();
+            _timerServiceFactory = container.Resolve<TimerServiceFactory>();
+            _brainsContext = container.Resolve<AIBrainsContext>();
+            _inputService = container.Resolve<IInputService>();
+            _entitiesLifeContext = container.Resolve<EntitiesLifeContext>();
         }
 
         public StateMachineBrain CreateMainHeroBrain(Entity entity, Func<Vector3> getAllowedDirection)
@@ -85,12 +88,11 @@ namespace Assets._Project.Develop.Runtime.Gameplay.Features.AI
 
             void AdvanceTime(float deltaTime) => elapsedTime = Math.Min(TeleportInterval, elapsedTime + deltaTime);
             void ResetTime() => elapsedTime = 0;
-            void OnTeleported(Vector3 position) => ResetTime();
             bool CanAttempt() => attempt.CanAttempt(MinimumTargetTeleportEnergyFraction) && elapsedTime >= TeleportInterval;
 
             TeleportWaitingState waiting = new TeleportWaitingState(AdvanceTime);
             TargetTeleportAttemptState teleporting = new TargetTeleportAttemptState(AdvanceTime, ResetTime, CanAttempt, attempt);
-            AIStateMachine stateMachine = new AIStateMachine(new List<IDisposable> { entity.TeleportEvent.Subscribe(OnTeleported) });
+            AIStateMachine stateMachine = new AIStateMachine();
 
             stateMachine.AddState(waiting);
             stateMachine.AddState(teleporting);
@@ -120,15 +122,15 @@ namespace Assets._Project.Develop.Runtime.Gameplay.Features.AI
         {
             List<IDisposable> disposables = new List<IDisposable>();
 
-            RandomMovementState randomMovementState = new RandomMovementState(entity, 0.5f);
+            RandomMovementState randomMovementState = new RandomMovementState(entity, GhostDirectionChangeInterval);
 
             EmptyState emptyState = new EmptyState();
 
-            TimerService movementTimer = _timerServiceFactory.Create(2f);
+            TimerService movementTimer = _timerServiceFactory.Create(GhostMovementDuration);
             disposables.Add(movementTimer);
             disposables.Add(randomMovementState.Entered.Subscribe(movementTimer.Restart));
 
-            TimerService idleTimer = _timerServiceFactory.Create(3f);
+            TimerService idleTimer = _timerServiceFactory.Create(GhostIdleDuration);
             disposables.Add(idleTimer);
             disposables.Add(emptyState.Entered.Subscribe(idleTimer.Restart));
 
