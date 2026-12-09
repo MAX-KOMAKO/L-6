@@ -57,7 +57,13 @@ namespace Assets._Project.Develop.Runtime.Gameplay.Features.EnergyFeature
             float currentEnergy = _currentEnergy.Value;
             float timer = _remainingTime.Value;
 
-            string invalidParameter = GetInvalidParameter(deltaTime, interval, regenerationFraction, maxEnergy, currentEnergy, timer);
+            string invalidParameter = GetInvalidParameter(
+                deltaTime,
+                interval,
+                regenerationFraction,
+                maxEnergy,
+                currentEnergy,
+                timer);
 
             if (invalidParameter != null)
             {
@@ -112,10 +118,10 @@ namespace Assets._Project.Develop.Runtime.Gameplay.Features.EnergyFeature
                 regenerationFraction < 0 || regenerationFraction > MaximumRegenerationFraction)
                 return nameof(Entity.EnergyRegenerationFraction);
 
-            if (float.IsFinite(maxEnergy) == false || maxEnergy < 0)
+            if (float.IsFinite(maxEnergy) == false || maxEnergy <= 0)
                 return nameof(Entity.MaxEnergy);
 
-            if (float.IsFinite(currentEnergy) == false || currentEnergy < 0)
+            if (float.IsFinite(currentEnergy) == false || currentEnergy < 0 || currentEnergy > maxEnergy)
                 return nameof(Entity.CurrentEnergy);
 
             if (float.IsFinite(timer) == false || timer < 0)

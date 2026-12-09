@@ -14,16 +14,17 @@ namespace Assets._Project.Develop.Runtime.Gameplay.Infrastructure
 {
     public class GameplayBootstrap : SceneBootstrap
     {
-        private const int DebugGoldAmount = 10;
+        private const string InvalidSceneArgsFormat = "{0} is not match with {1} type";
+        private const string LevelNumberFormat = "Вы попали на уровень {0}";
+        private const string InitializationMessage = "Инициализация геймплейной сцены";
+        private const string StartMessage = "Старт геймплейной сцены";
 
         [SerializeField] private TestGameplay _testGameplay;
 
         private DIContainer _container;
         private GameplayInputArgs _inputArgs;
 
-        private WalletService _walletService;
-        private IGameplayDebugInput _debugInput;
-
+        private GameplayDebugController _debugController;
         private EntitiesLifeContext _entitiesLifeContext;
         private AIBrainsContext _brainsContext;
 
@@ -34,7 +35,14 @@ namespace Assets._Project.Develop.Runtime.Gameplay.Infrastructure
             _container = container;
 
             if (sceneArgs is not GameplayInputArgs gameplayInputArgs)
-                throw new ArgumentException($"{nameof(sceneArgs)} is not match with {typeof(GameplayInputArgs)} type");
+            {
+                string message = string.Format(
+                    InvalidSceneArgsFormat,
+                    nameof(sceneArgs),
+                    typeof(GameplayInputArgs));
+
+                throw new ArgumentException(message);
+            }
 
             _inputArgs = gameplayInputArgs;
 
@@ -43,12 +51,16 @@ namespace Assets._Project.Develop.Runtime.Gameplay.Infrastructure
 
         public override IEnumerator Initialize()
         {
-            Debug.Log($"Вы попали на уровень {_inputArgs.LevelNumber}");
+            string levelMessage = string.Format(LevelNumberFormat, _inputArgs.LevelNumber);
 
-            Debug.Log("Инициализация геймплейной сцены");
+            Debug.Log(levelMessage);
+            Debug.Log(InitializationMessage);
 
-            _walletService = _container.Resolve<WalletService>();
-            _debugInput = _container.Resolve<IGameplayDebugInput>();
+            _debugController = new GameplayDebugController(
+                _container.Resolve<IGameplayDebugInput>(),
+                _container.Resolve<WalletService>(),
+                _container.Resolve<SceneSwitcherService>(),
+                _container.Resolve<ICoroutinesPerformer>());
 
             _entitiesLifeContext = _container.Resolve<EntitiesLifeContext>();
             _brainsContext = _container.Resolve<AIBrainsContext>();
@@ -60,7 +72,7 @@ namespace Assets._Project.Develop.Runtime.Gameplay.Infrastructure
 
         public override void Run()
         {
-            Debug.Log("Старт геймплейной сцены");
+            Debug.Log(StartMessage);
 
             _testGameplay.Run();
             _isRunning = true;
@@ -77,28 +89,13 @@ namespace Assets._Project.Develop.Runtime.Gameplay.Infrastructure
             if (_isRunning == false)
                 return;
 
-            if (_debugInput.IsMainMenuPressed)
-            {
-                SceneSwitcherService sceneSwitcherService = _container.Resolve<SceneSwitcherService>();
-                ICoroutinesPerformer coroutinesPerformer = _container.Resolve<ICoroutinesPerformer>();
-                coroutinesPerformer.StartPerform(sceneSwitcherService.ProcessSwitchTo(Scenes.MainMenu));
+            if (_debugController.TryHandleMainMenuInput())
                 return;
-            }
 
             _brainsContext.Update(Time.deltaTime);
             _entitiesLifeContext.Update(Time.deltaTime);
 
-            if (_debugInput.IsAddGoldPressed)
-            {
-                _walletService.Add(CurrencyTypes.Gold, DebugGoldAmount);
-                Debug.Log("Золота осталось: " + _walletService.GetCurrency(CurrencyTypes.Gold).Value);
-            }
-
-            if (_debugInput.IsSpendGoldPressed && _walletService.Enough(CurrencyTypes.Gold, DebugGoldAmount))
-            {
-                _walletService.Spend(CurrencyTypes.Gold, DebugGoldAmount);
-                Debug.Log("Золота осталось: " + _walletService.GetCurrency(CurrencyTypes.Gold).Value);
-            }
+            _debugController.UpdateWallet();
         }
     }
 }
