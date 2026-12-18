@@ -6,11 +6,11 @@ namespace Assets._Project.Develop.Runtime.Gameplay.Features.AI
 {
     public class AIStateMachine : StateMachine<IUpdatableState>
     {
-        public AIStateMachine(List<IDisposable> disposables) : base(disposables)
+        public AIStateMachine(List<IDisposable> disposables, bool restartOnEnter = false) : base(disposables, restartOnEnter)
         {
         }
 
-        public AIStateMachine() : base (new List<IDisposable>())
+        public AIStateMachine(bool restartOnEnter = false) : base(new List<IDisposable>(), restartOnEnter)
         {
         }
 

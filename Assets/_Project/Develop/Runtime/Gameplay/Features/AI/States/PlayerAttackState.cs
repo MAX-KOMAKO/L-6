@@ -8,15 +8,24 @@ namespace Assets._Project.Develop.Runtime.Gameplay.Features.AI.States
 {
     public class PlayerAttackState : State, IUpdatableState
     {
+        private readonly ReactiveEvent _startAttackRequest;
         private readonly ReactiveVariable<Vector3> _movementDirection;
         private readonly ReactiveVariable<Vector3> _rotationDirection;
         private readonly RotationDelta _rotationDelta;
 
         public PlayerAttackState(Entity entity)
         {
+            _startAttackRequest = entity.StartAttackRequest;
             _movementDirection = entity.MoveDirection;
             _rotationDirection = entity.RotationDirection;
             _rotationDelta = entity.RotationDeltaC;
+        }
+
+        public override void Enter()
+        {
+            base.Enter();
+
+            _startAttackRequest.Invoke();
         }
 
         public void Update(float deltaTime)

@@ -70,10 +70,8 @@ namespace Assets._Project.Develop.Runtime.Gameplay.Features.AI
         {
             ValidateTeleporter(entity);
 
-            RandomTeleportDestinationSelector destinationSelector = new RandomTeleportDestinationSelector(new UnityRandomPointSource());
-            TeleportAttempt attempt = new TeleportAttempt(entity, destinationSelector);
-            AIStateMachine stateMachine = new AIStateMachine();
-            stateMachine.AddState(new TeleportAttemptState(attempt, TeleportInterval));
+            RandomTeleportDestinationSelector destinationSelector = new RandomTeleportDestinationSelector();
+            AIStateMachine stateMachine = CreateTeleportStateMachine(entity, destinationSelector, entity.CanTeleport);
 
             return AttachTeleporterBrain(entity, stateMachine);
         }
@@ -83,23 +81,34 @@ namespace Assets._Project.Develop.Runtime.Gameplay.Features.AI
             ValidateTeleporter(entity);
 
             TargetTeleportDestinationSelector destinationSelector = new TargetTeleportDestinationSelector(_entitiesLifeContext, new MinHealthTargetSelector(entity));
-            TeleportAttempt attempt = new TeleportAttempt(entity, destinationSelector);
-            double elapsedTime = 0;
+            ICondition canTeleport = new FuncCondition(() =>
+                entity.CanTeleport.Evaluate() &&
+                entity.CurrentEnergy.Value >= entity.MaxEnergy.Value * MinimumTargetTeleportEnergyFraction);
 
-            void AdvanceTime(float deltaTime) => elapsedTime = Math.Min(TeleportInterval, elapsedTime + deltaTime);
-            void ResetTime() => elapsedTime = 0;
-            bool CanAttempt() => attempt.CanAttempt(MinimumTargetTeleportEnergyFraction) && elapsedTime >= TeleportInterval;
-
-            TeleportWaitingState waiting = new TeleportWaitingState(AdvanceTime);
-            TargetTeleportAttemptState teleporting = new TargetTeleportAttemptState(AdvanceTime, ResetTime, CanAttempt, attempt);
-            AIStateMachine stateMachine = new AIStateMachine();
-
-            stateMachine.AddState(waiting);
-            stateMachine.AddState(teleporting);
-            stateMachine.AddTransition(waiting, teleporting, new FuncCondition(CanAttempt));
-            stateMachine.AddTransition(teleporting, waiting, new FuncCondition(() => CanAttempt() == false));
+            AIStateMachine stateMachine = CreateTeleportStateMachine(entity, destinationSelector, canTeleport);
 
             return AttachTeleporterBrain(entity, stateMachine);
+        }
+
+        private AIStateMachine CreateTeleportStateMachine(Entity entity, ITeleportDestinationSelector destinationSelector, ICondition canTeleport)
+        {
+            EmptyState waiting = new EmptyState();
+            TeleportationState teleporting = new TeleportationState(entity, destinationSelector);
+
+            TimerService timer = _timerServiceFactory.Create(TeleportInterval);
+            List<IDisposable> disposables = new List<IDisposable>
+            {
+                timer,
+                waiting.Entered.Subscribe(timer.Restart)
+            };
+
+            AIStateMachine stateMachine = new AIStateMachine(disposables, restartOnEnter: true);
+            stateMachine.AddState(waiting);
+            stateMachine.AddState(teleporting);
+            stateMachine.AddTransition(waiting, teleporting, new FuncCondition(() => timer.IsOver && canTeleport.Evaluate()));
+            stateMachine.AddTransition(teleporting, waiting, new FuncCondition(() => true));
+
+            return stateMachine;
         }
 
         private IBrain AttachTeleporterBrain(Entity entity, AIStateMachine stateMachine)
@@ -154,10 +163,10 @@ namespace Assets._Project.Develop.Runtime.Gameplay.Features.AI
             PlayerAttackState attackState = new PlayerAttackState(entity);
             ReactiveVariable<bool> inAttackProcess = entity.InAttackProcess;
 
-            AIStateMachine stateMachine = new AIStateMachine();
+            AIStateMachine stateMachine = new AIStateMachine(restartOnEnter: true);
             stateMachine.AddState(rotationState);
             stateMachine.AddState(attackState);
-            stateMachine.AddTransition(rotationState, attackState, new FuncCondition(() => inAttackProcess.Value));
+            stateMachine.AddTransition(rotationState, attackState, new FuncCondition(() => _inputService.IsAttackPressed && entity.CanStartAttack.Evaluate()));
             stateMachine.AddTransition(attackState, rotationState, new FuncCondition(() => inAttackProcess.Value == false));
 
             return stateMachine;

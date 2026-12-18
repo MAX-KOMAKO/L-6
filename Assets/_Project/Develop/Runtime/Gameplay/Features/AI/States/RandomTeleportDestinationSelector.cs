@@ -6,16 +6,9 @@ namespace Assets._Project.Develop.Runtime.Gameplay.Features.AI.States
     {
         private const double ZeroDisplacementTolerance = 0.0001;
 
-        private readonly IRandomPointSource _pointSource;
-
-        public RandomTeleportDestinationSelector(IRandomPointSource pointSource)
-        {
-            _pointSource = pointSource;
-        }
-
         public bool TrySelectDestination(Vector3 position, float radius, out Vector3 destination)
         {
-            Vector2 offset = _pointSource.GetPointInUnitDisk() * radius;
+            Vector2 offset = Random.insideUnitCircle * radius;
             destination = new Vector3(position.x + offset.x, position.y, position.z + offset.y);
 
             double horizontalOffset = (double)destination.x - position.x;

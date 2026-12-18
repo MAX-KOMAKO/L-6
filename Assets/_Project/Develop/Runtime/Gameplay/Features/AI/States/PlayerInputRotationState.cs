@@ -14,9 +14,7 @@ namespace Assets._Project.Develop.Runtime.Gameplay.Features.AI.States
         private readonly IInputService _inputService;
         private readonly float _sensitivity;
         private readonly ICondition _canRotate;
-        private readonly ICondition _canStartAttack;
         private readonly ReactiveVariable<bool> _inAttackProcess;
-        private readonly ReactiveEvent _startAttackRequest;
         private readonly ReactiveVariable<Vector3> _movementDirection;
         private readonly ReactiveVariable<Vector3> _rotationDirection;
         private readonly RotationDelta _rotationDelta;
@@ -29,9 +27,7 @@ namespace Assets._Project.Develop.Runtime.Gameplay.Features.AI.States
             _inputService = inputService;
             _sensitivity = sensitivity;
             _canRotate = entity.CanRotate;
-            _canStartAttack = entity.CanStartAttack;
             _inAttackProcess = entity.InAttackProcess;
-            _startAttackRequest = entity.StartAttackRequest;
             _movementDirection = entity.MoveDirection;
             _rotationDirection = entity.RotationDirection;
             _rotationDelta = entity.RotationDeltaC;
@@ -43,12 +39,6 @@ namespace Assets._Project.Develop.Runtime.Gameplay.Features.AI.States
 
             if (_inAttackProcess.Value)
                 return;
-
-            if (_inputService.IsAttackPressed && _canStartAttack.Evaluate())
-            {
-                _startAttackRequest.Invoke();
-                return;
-            }
 
             if (_canRotate.Evaluate())
                 _rotationDelta.Value = _inputService.MouseHorizontalDelta * _sensitivity;

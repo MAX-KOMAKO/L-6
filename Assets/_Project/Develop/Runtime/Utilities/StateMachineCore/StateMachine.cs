@@ -9,13 +9,15 @@ namespace Assets._Project.Develop.Runtime.Utilities.StateMachineCore
     {
         private readonly List<StateNode<TState>> _states = new();
         private readonly List<IDisposable> _disposables;
+        private readonly bool _restartOnEnter;
 
         private StateNode<TState> _currentState;
         private bool _isRunning;
 
-        protected StateMachine(List<IDisposable> disposables)
+        protected StateMachine(List<IDisposable> disposables, bool restartOnEnter = false)
         {
             _disposables = new List<IDisposable>(disposables);
+            _restartOnEnter = restartOnEnter;
         }
 
         protected TState CurrentState => _currentState.State;
@@ -67,8 +69,11 @@ namespace Assets._Project.Develop.Runtime.Utilities.StateMachineCore
         {
             base.Enter();
 
-            if (_currentState == null)
+            if (_currentState == null || _restartOnEnter)
+            {
+                _currentState = null;
                 SwitchState(_states[0]);
+            }
             else
                 _currentState.State.Enter();
 
